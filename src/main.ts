@@ -63,6 +63,7 @@ async function run(): Promise<void> {
 				"container",
 				"run",
 				"--detach",
+				"--init",
 				`--hostname=${containerHostname}`,
 				`--volume=${tmpUnityCi}:/tmp:z`,
 				`--volume=${actionsPath}/scripts:/scripts:z`,
