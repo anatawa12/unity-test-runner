@@ -11,6 +11,8 @@ A GitHub Actions Workflow that is for running unity tests.
     - There is action to do this, but requires unity email / password.
 - Unity log are output to GitHub Actions in real-time
   - You can investigate workflow freeze without needing cancelling workflow and downloading artifacts
+- Works with alpha and beta versions of Unity
+  - Unity is downloaded directly from Unity's server, so you can use new versions as soon as they are released, without waiting for docker images.
 - No additional credentials exposed to Unity
   - Except for several specified directories like project and artifacts, no credentials are exposed to Unity engine.
   - `UnityEntitlementLicense.xml` is visible only to Unity Licencing Client, not to Unity itself so your C# code cannot (hard to) take your license away.
@@ -29,7 +31,7 @@ jobs:
       # checkout your repository
       - uses: actions/checkout@v7
 
-      - uses: anatawa12/unity-test-runner@v0.1
+      - uses: anatawa12/unity-test-runner@v0.2
         with:
           licenseXml: ${{ secrets.UNITY_LICENSE_XML }}
 
@@ -37,6 +39,70 @@ jobs:
         with:
           name: Unity Test Results
           path: artifacts
+```
+
+### Supported Unity versions
+
+Unity 2022.2 or later is supported on the default image.
+Older versions do not work on it because of incompatibilities with newer Linux distributions, so they need a [`baseImage`](#base-image) which supports them, like images from GameCI with `install: none`.
+
+### Modules
+
+No modules are installed by default. Use `modules` to install them, for example to run tests with `-buildTarget Win64`.
+
+```yaml
+      - uses: anatawa12/unity-test-runner@v0.2
+        with:
+          licenseXml: ${{ secrets.UNITY_LICENSE_XML }}
+          modules: windows-mono
+          customParameters: -buildTarget Win64
+```
+
+Submodules, like Android SDK, NDK and OpenJDK of `android`, are not supported yet. You can still build asset bundles without them, but might not be able to build players.
+
+### Base image
+
+By default, Unity is installed into `baseImage` on every run. To add packages, extend the default image:
+
+```dockerfile
+FROM ghcr.io/anatawa12/unity-test-runner/editor-base:1
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg
+```
+
+For other images, see [editor-base.Dockerfile](./containers/editor-base.Dockerfile) for the required packages.
+
+You can also use Unity already installed in `baseImage` by excluding it from installation with `install`. This allows you to keep using images from GameCI, and to run experimental or enterprise releases which this action cannot install.
+
+- `full` (default): Installs Unity and `modules`. The image should not contain Unity.
+- `modules`: Installs only `modules` into Unity in the image. `unityVersion` has to match the version of Unity in the image. Modules for Windows, macOS and Android need `bsdtar` in the image, which is in `libarchive-tools` on Ubuntu and is not in images from GameCI.
+- `none`: Installs nothing.
+
+For `modules` and `none`, the image has to set the following environment variables with `ENV`:
+
+- `UNITY_PATH`: The directory Unity is installed in. Modules are installed into it, and `$UNITY_PATH/Editor/Unity` is executed. Images from GameCI set this.
+- `UNITY_EDITOR_PATH` (optional): The path to the executable to run instead of `$UNITY_PATH/Editor/Unity`.
+
+```yaml
+      - uses: anatawa12/unity-test-runner@v0.2
+        with:
+          licenseXml: ${{ secrets.UNITY_LICENSE_XML }}
+          baseImage: your-registry/your-unity-image
+          install: none
+```
+
+#### Hooks
+
+Shell scripts at `/etc/unity-test-runner/before-unity.d/*.sh` in the image are sourced by `bash` in order of their names, after installing Unity and before running it.
+In them, you can modify the environment variables for Unity, and Unity itself. The action fails if a command in them fails like with `set -e`, or if they call `exit`.
+`UNITY_PATH` and `UNITY_VERSION` are available in them, but with `install: none`, `UNITY_VERSION` is not set and `UNITY_PATH` is what the image sets.
+
+```dockerfile
+FROM ghcr.io/anatawa12/unity-test-runner/editor-base:1
+COPY <<'EOS' /etc/unity-test-runner/before-unity.d/50-example.sh
+case "$UNITY_VERSION" in
+  2022.3.*) export EXAMPLE=1 ;;
+esac
+EOS
 ```
 
 ### Preparing license XML
@@ -65,9 +131,17 @@ This requires email and password to be stored in GitHub Actions secrets, but all
 
 See its README for detailed information on setup
 
+## Migrating from v0.1
+
+- If you use `customImage` for a Unity version which the default image of v0.1 does not support, just remove it.
+- If you use `customImage` to add packages, use [`baseImage`](#base-image) without Unity instead.
+- If you want to keep using Unity in your `customImage`, specify it as `baseImage` with `install: none`.
+- If your tests build IL2CPP players for Linux, add `modules: linux-il2cpp`.
+- If you use Unity 2022.1 or older, keep using v0.1, or see [Supported Unity versions](#supported-unity-versions).
+
 ## Extra note on semantic versioning
 
 This action is generally intended to use on GitHub-hosted Runner and with default image.
-Therefore, environment requirements changes and `customImage` requirement changes might be done in patch versions.
-When you use `customImage` or this on self-hosted runner, please pin patch version, or keep your runner updated to
+Therefore, changes to the OS of the default image, environment requirements changes and `baseImage` requirement changes might be done in patch versions.
+When you use `baseImage` or this on self-hosted runner, please pin patch version, or keep your runner updated to
 reasonably newer version of runner and provide reasonably popular tools on environnt.
