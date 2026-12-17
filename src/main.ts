@@ -74,6 +74,7 @@ async function run(): Promise<void> {
 				`--name=${unityCiContainer}`,
 				`--cpus=${inputs.dockerCpuLimit}`,
 				`--memory=${inputs.dockerMemoryLimit}`,
+				"--shm-size=1025m",
 				unityCIImageTag,
 				"sleep",
 				"infinity",
