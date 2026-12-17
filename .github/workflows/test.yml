@@ -35,6 +35,7 @@ jobs:
           - 2022.3.22f1
           - 6000.0.59f2
           - 6000.5.11f1
+          - 6000.6.9f1
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/download-artifact@v8
