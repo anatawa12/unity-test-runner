@@ -9,6 +9,7 @@ on:
         options:
           - license-client
           - activator
+          - editor-base
   schedule:
     - cron: 0 0 1 * *
 
@@ -16,14 +17,17 @@ permissions:
   contents: read
   packages: write
 
-env:
-  IMAGE_TYPE: ${{ inputs.image || 'license-client' }}
-  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/unity-test-runner/${{ inputs.image || 'license-client' }}
-
 jobs:
   release:
-    name: Build license client and publish if there are resonable changes
+    name: Build ${{ matrix.image }} and publish if there are resonable changes
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(inputs.image && format('["{0}"]', inputs.image) || '["license-client", "editor-base"]') }}
+    env:
+      IMAGE_TYPE: ${{ matrix.image }}
+      IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/unity-test-runner/${{ matrix.image }}
     steps:
       # checkout
       - uses: actions/checkout@v7
