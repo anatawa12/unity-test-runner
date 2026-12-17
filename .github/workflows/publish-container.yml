@@ -45,7 +45,7 @@ jobs:
 
       - name: Check if new build changed something matters
         id: image-changed
-        if: ${{ !inputs.force-push }}
+        if: ${{ !inputs.force-push && github.ref == 'refs/heads/master' }}
         env:
           IMAGE_TAG: ${{ env.IMAGE_NAME }}:1
         run: |-
@@ -70,8 +70,17 @@ jobs:
 
       - name: Tag and push
         if: ${{ !steps.image-changed.outputs.same }}
-        env:
-          IMAGE_TAG: ${{ env.IMAGE_NAME }}:1
         run: |-
-          docker tag "built-temp" "${IMAGE_TAG}"
-          docker push "${IMAGE_TAG}"
+          created=$(docker image inspect -f '{{.Created}}' built-temp)
+          version=$(date -u -d "$created" +%Y%m%d.%H%M%S)
+          if [ "$GITHUB_REF" = refs/heads/master ]; then
+            # the dated tag is kept for rollback, so push it before moving 1
+            tags=("1.$version" 1)
+          else
+            tags=("1-test.$version")
+          fi
+          for tag in "${tags[@]}"; do
+            docker tag "built-temp" "${IMAGE_NAME}:${tag}"
+            docker push "${IMAGE_NAME}:${tag}"
+            echo "- \`${IMAGE_NAME}:${tag}\`" >> "$GITHUB_STEP_SUMMARY"
+          done
