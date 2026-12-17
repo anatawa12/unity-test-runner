@@ -5,7 +5,9 @@ import * as core from "@actions/core";
 export interface Inputs {
 	unityVersion: string | "auto";
 	licenseXml: string;
-	customImage: string | "";
+	baseImage: string | "";
+	install: "full" | "modules" | "none";
+	modules: string[];
 	projectPath: string;
 	customParameters: string;
 	testMode: ("playmode" | "editmode")[];
@@ -18,7 +20,18 @@ export interface Inputs {
 export function loadInputs(): Inputs {
 	const unityVersion = core.getInput("unityVersion");
 	const licenseXml = core.getInput("licenseXml");
-	const customImage = core.getInput("customImage");
+	const baseImage = core.getInput("baseImage");
+	const install = core.getInput("install");
+	if (install !== "full" && install !== "modules" && install !== "none")
+		throw new Error("Input install must be full, modules or none");
+	if (install !== "full" && !baseImage)
+		throw new Error(`install: ${install} requires baseImage with Unity`);
+	const modules = core
+		.getInput("modules")
+		.split(/[\s,;]+/)
+		.filter(Boolean);
+	if (install === "none" && modules.length > 0)
+		throw new Error("modules cannot be used with install: none");
 	const projectPath = path.resolve(core.getInput("projectPath"));
 	const customParameters = core.getInput("customParameters");
 	const testModeInput = core.getInput("testMode");
@@ -40,7 +53,9 @@ export function loadInputs(): Inputs {
 	return {
 		unityVersion,
 		licenseXml,
-		customImage,
+		baseImage,
+		install,
+		modules,
 		projectPath,
 		customParameters,
 		testMode,
