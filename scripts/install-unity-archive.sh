@@ -26,7 +26,6 @@ curl_options=(-fsSL --connect-timeout 30 --speed-limit 1024 --speed-time 60)
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-digest_file="$work/digest"
 
 if [ "$type" = PKG ] && ! command -v bsdtar > /dev/null; then
   echo "$name: bsdtar is required in the image to install this module. Install libarchive-tools." >&2
@@ -36,11 +35,16 @@ fi
 # Writes the file to stdout in order while downloading chunks in parallel.
 # Unity's server is about 10 MiB/s per connection for files which are not downloaded recently.
 download() {
-  local headers size count i oldest
+  local headers size ranges count i oldest
   local pids=()
   headers="$(curl "${curl_options[@]}" -I --retry 5 "$url" | tr -d '\r' | tr A-Z a-z)" || return 1
-  size="$(awk '$1 == "content-length:" { size = $2 } END { print size }' <<< "$headers")"
-  if [ -z "$size" ] || ! grep -qx 'accept-ranges: bytes' <<< "$headers"; then
+  # With redirects, headers of every response are printed, and only the last one is for the file
+  IFS=: read -r size ranges <<< "$(awk '
+    $1 ~ /^http\// { size = ""; ranges = "" }
+    $1 == "content-length:" { size = $2 }
+    $1 == "accept-ranges:" { ranges = $2 }
+    END { print size ":" ranges }' <<< "$headers")"
+  if [ -z "$size" ] || [ "$ranges" != bytes ]; then
     curl "${curl_options[@]}" "$url"
     return
   fi
@@ -76,6 +80,8 @@ extract() {
 }
 
 install_archive() {
+  # Each attempt has its own file because the digest of a failed attempt might be written late
+  local digest_file="$work/digest.$1"
   mkdir -p "$destination"
 
   # cat consumes what extract left, so that the digest covers the whole file
@@ -102,8 +108,7 @@ install_archive() {
 for attempt in 1 2 3; do
   echo "$name: installing (attempt $attempt)"
   SECONDS=0
-  : > "$digest_file"
-  if install_archive; then
+  if install_archive "$attempt"; then
     echo "$name: installed in ${SECONDS}s"
     exit 0
   fi
