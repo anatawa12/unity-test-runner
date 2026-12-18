@@ -2,6 +2,10 @@
 
 A GitHub Actions Workflow that is for running unity tests.
 
+> [!NOTE]
+> v0.2 is under development and not released yet. This README is for v0.2.
+> For the current version, see [the README of v0.1](https://github.com/anatawa12/unity-test-runner/blob/v0.1/README.md).
+
 ## Differences from GameCI
 
 - No need to store password to secrets!
