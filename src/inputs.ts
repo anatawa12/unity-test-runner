@@ -48,7 +48,7 @@ export function loadInputs(): Inputs {
 		core.getInput("dockerCpuLimit") || os.cpus().length.toString();
 	const dockerMemoryLimit =
 		core.getInput("dockerMemoryLimit") ||
-		`${Math.floor((os.totalmem() / 1024) * 1024 * 0.9)}m`;
+		`${Math.floor((os.totalmem() / 1024 / 1024) * 0.9)}m`;
 
 	return {
 		unityVersion,
