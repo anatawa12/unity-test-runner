@@ -114,7 +114,7 @@ jobs:
       - uses: ./action
         with:
           licenseXml: ${{ secrets.UNITY_LICENSE_XML }}
-          baseImage: ${{ matrix.baseImage || 'ghcr.io/anatawa12/unity-test-runner/editor-base:1-test.20261217.124453' }}
+          baseImage: ${{ matrix.baseImage }}
           install: ${{ matrix.install }}
           modules: ${{ matrix.modules }}
           customParameters: ${{ matrix.customParameters }}
