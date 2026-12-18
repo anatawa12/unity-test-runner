@@ -29679,8 +29679,8 @@ function qstring(str) {
 /* harmony export */   RS: () => (/* binding */ containerHostname),
 /* harmony export */   Sq: () => (/* binding */ licenseServerImageTag)
 /* harmony export */ });
-/* unused harmony export gameCiUbuntuEditorImageTag */
-const gameCiUbuntuEditorImageTag = (unityVersion) => `unityci/editor:ubuntu-${unityVersion}-linux-il2cpp-3`;
+/* unused harmony export editorBaseImageTag */
+const editorBaseImageTag = "ghcr.io/anatawa12/unity-test-runner/editor-base:1-ubuntu24.04";
 const licenseServerImageTag = "ghcr.io/anatawa12/unity-test-runner/license-client:1";
 const containerHostname = "unity-test-runner";
 

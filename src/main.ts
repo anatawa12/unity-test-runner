@@ -1,18 +1,24 @@
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import * as core from "@actions/core";
-import { exec } from "@actions/exec";
+import { exec, getExecOutput } from "@actions/exec";
 import os from "os";
 import {
 	containerHostname,
-	gameCiUbuntuEditorImageTag,
+	editorBaseImageTag,
 	licenseServerImageTag,
 } from "./containers.js";
 import { loadInputs } from "./inputs.js";
 import { loadMachineId } from "./license-xml.js";
 import { parallelRun } from "./parallel-exec-with-pretty-log.js";
+import {
+	findUnityArchives,
+	isSupportedByDefaultImage,
+	type UnityArchive,
+} from "./unity-release.js";
 
 const actionsPath = path.dirname(path.dirname(import.meta.filename));
+const unityInstallPath = "/opt/unity";
 
 async function run(): Promise<void> {
 	const unityCiContainer = "unity-test-runner.unity-ci";
@@ -31,14 +37,22 @@ async function run(): Promise<void> {
 	try {
 		const inputs = loadInputs();
 
-		const unityVersion =
-			inputs.unityVersion === "auto"
-				? await loadUnityVersion(inputs.projectPath)
-				: inputs.unityVersion;
 		const machineId = loadMachineId(inputs.licenseXml);
+		const unityCIImageTag = inputs.baseImage || editorBaseImageTag;
 
-		const unityCIImageTag =
-			inputs.customImage || gameCiUbuntuEditorImageTag(unityVersion);
+		let unityVersion = "";
+		let unityArchives: UnityArchive[] = [];
+		if (inputs.install !== "none") {
+			unityVersion =
+				inputs.unityVersion === "auto"
+					? await loadUnityVersion(inputs.projectPath)
+					: inputs.unityVersion;
+			if (!inputs.baseImage && !isSupportedByDefaultImage(unityVersion))
+				throw new Error(
+					`Unity ${unityVersion} does not work on the default image. Use Unity 2022.2 or later, or specify baseImage which supports it.`,
+				);
+			unityArchives = await findUnityArchives(unityVersion, inputs.modules);
+		}
 
 		await core.group("Pulling docker images", async () => {
 			await exec("docker", ["image", "pull", unityCIImageTag]);
@@ -71,6 +85,13 @@ async function run(): Promise<void> {
 				`--env=PROJECT_PATH=/project`,
 				`--volume=${inputs.artifactsPath}:/artifacts:z`,
 				`--env=ARTIFACTS_PATH=/artifacts`,
+				...(unityVersion ? [`--env=UNITY_VERSION=${unityVersion}`] : []),
+				...(inputs.install === "full"
+					? [
+							`--env=UNITY_PATH=${unityInstallPath}`,
+							`--env=UNITY_EDITOR_PATH=${unityInstallPath}/Editor/Unity`,
+						]
+					: []),
 				`--name=${unityCiContainer}`,
 				`--cpus=${inputs.dockerCpuLimit}`,
 				`--memory=${inputs.dockerMemoryLimit}`,
@@ -80,6 +101,35 @@ async function run(): Promise<void> {
 				"infinity",
 			]);
 		});
+
+		if (inputs.install !== "none") {
+			const installPath =
+				inputs.install === "full"
+					? unityInstallPath
+					: await findUnityPath(unityCiContainer);
+			const install = ({ url, integrity, type, destination }: UnityArchive) =>
+				exec("docker", [
+					"container",
+					"exec",
+					unityCiContainer,
+					"/scripts/install-unity-archive.sh",
+					url,
+					integrity,
+					type,
+					`${installPath}/${destination}`,
+				]);
+			const [editor, ...modules] = unityArchives;
+			// Some modules contain the same files, so modules are installed one by one
+			const installModules = async () => {
+				for (const module of modules) await install(module);
+			};
+			await core.group("Installing Unity", () =>
+				Promise.all([
+					inputs.install === "full" && install(editor),
+					installModules(),
+				]),
+			);
+		}
 
 		await core.group("Running", async () => {
 			const unityTester = parallelRun(
@@ -220,6 +270,17 @@ async function run(): Promise<void> {
 	}
 
 	process.exit(process.exitCode);
+}
+
+async function findUnityPath(container: string) {
+	const { exitCode, stdout } = await getExecOutput(
+		"docker",
+		["container", "exec", container, "printenv", "UNITY_PATH"],
+		{ ignoreReturnCode: true },
+	);
+	if (exitCode !== 0)
+		throw new Error("install: modules requires UNITY_PATH set in baseImage");
+	return stdout.trim();
 }
 
 async function loadUnityVersion(projectPath: string) {

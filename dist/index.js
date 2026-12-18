@@ -11,7 +11,7 @@ import { createInterface as __WEBPACK_EXTERNAL_MODULE_node_readline_153c82ca_cre
 import "crypto";
 import "http";
 import "https";
-import "string_decoder";
+import { StringDecoder as __WEBPACK_EXTERNAL_MODULE_string_decoder_StringDecoder__ } from "string_decoder";
 import { EventEmitter as __WEBPACK_EXTERNAL_MODULE_events_EventEmitter__ } from "events";
 import { spawn as __WEBPACK_EXTERNAL_MODULE_child_process_spawn__ } from "child_process";
 import "assert";
@@ -28645,9 +28645,9 @@ module.exports = __WEBPACK_EXTERNAL_createRequire_require("util");
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   RS: () => (/* binding */ containerHostname),
 /* harmony export */   Sq: () => (/* binding */ licenseServerImageTag),
-/* harmony export */   u3: () => (/* binding */ gameCiUbuntuEditorImageTag)
+/* harmony export */   m7: () => (/* binding */ editorBaseImageTag)
 /* harmony export */ });
-const gameCiUbuntuEditorImageTag = (unityVersion) => `unityci/editor:ubuntu-${unityVersion}-linux-il2cpp-3`;
+const editorBaseImageTag = "ghcr.io/anatawa12/unity-test-runner/editor-base:1-ubuntu24.04";
 const licenseServerImageTag = "ghcr.io/anatawa12/unity-test-runner/license-client:1";
 const containerHostname = "unity-test-runner";
 
@@ -28676,7 +28676,17 @@ var core = __nccwpck_require__(2853);
 function loadInputs() {
     const unityVersion = core/* getInput */.V4("unityVersion");
     const licenseXml = core/* getInput */.V4("licenseXml");
-    const customImage = core/* getInput */.V4("customImage");
+    const baseImage = core/* getInput */.V4("baseImage");
+    const install = core/* getInput */.V4("install");
+    if (install !== "full" && install !== "modules" && install !== "none")
+        throw new Error("Input install must be full, modules or none");
+    if (install !== "full" && !baseImage)
+        throw new Error(`install: ${install} requires baseImage with Unity`);
+    const modules = core/* getInput */.V4("modules")
+        .split(/[\s,;]+/)
+        .filter(Boolean);
+    if (install === "none" && modules.length > 0)
+        throw new Error("modules cannot be used with install: none");
     const projectPath = external_node_path_["default"].resolve(core/* getInput */.V4("projectPath"));
     const customParameters = core/* getInput */.V4("customParameters");
     const testModeInput = core/* getInput */.V4("testMode");
@@ -28690,11 +28700,13 @@ function loadInputs() {
     const artifactsPath = external_node_path_["default"].resolve(core/* getInput */.V4("artifactsPath"));
     const dockerCpuLimit = core/* getInput */.V4("dockerCpuLimit") || __WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_default__.cpus().length.toString();
     const dockerMemoryLimit = core/* getInput */.V4("dockerMemoryLimit") ||
-        `${Math.floor((__WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_default__.totalmem() / 1024) * 1024 * 0.9)}m`;
+        `${Math.floor((__WEBPACK_EXTERNAL_MODULE_node_os_e12349cb_default__.totalmem() / 1024 / 1024) * 0.9)}m`;
     return {
         unityVersion,
         licenseXml,
-        customImage,
+        baseImage,
+        install,
+        modules,
         projectPath,
         customParameters,
         testMode,
@@ -28751,6 +28763,7 @@ __nccwpck_require__.a(__webpack_module__, async (__webpack_handle_async_dependen
 /* harmony import */ var _inputs_js__WEBPACK_IMPORTED_MODULE_6__ = __nccwpck_require__(8905);
 /* harmony import */ var _license_xml_js__WEBPACK_IMPORTED_MODULE_7__ = __nccwpck_require__(204);
 /* harmony import */ var _parallel_exec_with_pretty_log_js__WEBPACK_IMPORTED_MODULE_8__ = __nccwpck_require__(7850);
+/* harmony import */ var _unity_release_js__WEBPACK_IMPORTED_MODULE_9__ = __nccwpck_require__(5062);
 var __addDisposableResource = (undefined && undefined.__addDisposableResource) || function (env, value, async) {
     if (value !== null && value !== void 0) {
         if (typeof value !== "object" && typeof value !== "function") throw new TypeError("Object expected.");
@@ -28812,7 +28825,9 @@ var __disposeResources = (undefined && undefined.__disposeResources) || (functio
 
 
 
+
 const actionsPath = node_path__WEBPACK_IMPORTED_MODULE_1__["default"].dirname(node_path__WEBPACK_IMPORTED_MODULE_1__["default"].dirname(import.meta.filename));
+const unityInstallPath = "/opt/unity";
 async function run() {
     const env_1 = { stack: [], error: void 0, hasError: false };
     try {
@@ -28828,11 +28843,19 @@ async function run() {
         await node_fs_promises__WEBPACK_IMPORTED_MODULE_0__.chmod(tmpUnityCi, 0o1777);
         try {
             const inputs = (0,_inputs_js__WEBPACK_IMPORTED_MODULE_6__/* .loadInputs */ .I)();
-            const unityVersion = inputs.unityVersion === "auto"
-                ? await loadUnityVersion(inputs.projectPath)
-                : inputs.unityVersion;
             const machineId = (0,_license_xml_js__WEBPACK_IMPORTED_MODULE_7__/* .loadMachineId */ .t)(inputs.licenseXml);
-            const unityCIImageTag = inputs.customImage || (0,_containers_js__WEBPACK_IMPORTED_MODULE_5__/* .gameCiUbuntuEditorImageTag */ .u3)(unityVersion);
+            const unityCIImageTag = inputs.baseImage || _containers_js__WEBPACK_IMPORTED_MODULE_5__/* .editorBaseImageTag */ .m7;
+            let unityVersion = "";
+            let unityArchives = [];
+            if (inputs.install !== "none") {
+                unityVersion =
+                    inputs.unityVersion === "auto"
+                        ? await loadUnityVersion(inputs.projectPath)
+                        : inputs.unityVersion;
+                if (!inputs.baseImage && !(0,_unity_release_js__WEBPACK_IMPORTED_MODULE_9__/* .isSupportedByDefaultImage */ .I)(unityVersion))
+                    throw new Error(`Unity ${unityVersion} does not work on the default image. Use Unity 2022.2 or later, or specify baseImage which supports it.`);
+                unityArchives = await (0,_unity_release_js__WEBPACK_IMPORTED_MODULE_9__/* .findUnityArchives */ .Q)(unityVersion, inputs.modules);
+            }
             await _actions_core__WEBPACK_IMPORTED_MODULE_2__/* .group */ .Os("Pulling docker images", async () => {
                 await (0,_actions_exec__WEBPACK_IMPORTED_MODULE_3__/* .exec */ .m)("docker", ["image", "pull", unityCIImageTag]);
                 await (0,_actions_exec__WEBPACK_IMPORTED_MODULE_3__/* .exec */ .m)("docker", ["image", "pull", _containers_js__WEBPACK_IMPORTED_MODULE_5__/* .licenseServerImageTag */ .Sq]);
@@ -28863,6 +28886,13 @@ async function run() {
                     `--env=PROJECT_PATH=/project`,
                     `--volume=${inputs.artifactsPath}:/artifacts:z`,
                     `--env=ARTIFACTS_PATH=/artifacts`,
+                    ...(unityVersion ? [`--env=UNITY_VERSION=${unityVersion}`] : []),
+                    ...(inputs.install === "full"
+                        ? [
+                            `--env=UNITY_PATH=${unityInstallPath}`,
+                            `--env=UNITY_EDITOR_PATH=${unityInstallPath}/Editor/Unity`,
+                        ]
+                        : []),
                     `--name=${unityCiContainer}`,
                     `--cpus=${inputs.dockerCpuLimit}`,
                     `--memory=${inputs.dockerMemoryLimit}`,
@@ -28872,6 +28902,31 @@ async function run() {
                     "infinity",
                 ]);
             });
+            if (inputs.install !== "none") {
+                const installPath = inputs.install === "full"
+                    ? unityInstallPath
+                    : await findUnityPath(unityCiContainer);
+                const install = ({ url, integrity, type, destination }) => (0,_actions_exec__WEBPACK_IMPORTED_MODULE_3__/* .exec */ .m)("docker", [
+                    "container",
+                    "exec",
+                    unityCiContainer,
+                    "/scripts/install-unity-archive.sh",
+                    url,
+                    integrity,
+                    type,
+                    `${installPath}/${destination}`,
+                ]);
+                const [editor, ...modules] = unityArchives;
+                // Some modules contain the same files, so modules are installed one by one
+                const installModules = async () => {
+                    for (const module of modules)
+                        await install(module);
+                };
+                await _actions_core__WEBPACK_IMPORTED_MODULE_2__/* .group */ .Os("Installing Unity", () => Promise.all([
+                    inputs.install === "full" && install(editor),
+                    installModules(),
+                ]));
+            }
             await _actions_core__WEBPACK_IMPORTED_MODULE_2__/* .group */ .Os("Running", async () => {
                 const unityTester = (0,_parallel_exec_with_pretty_log_js__WEBPACK_IMPORTED_MODULE_8__/* .parallelRun */ .x)("unity  ", "docker", [
                     "container",
@@ -29006,6 +29061,12 @@ async function run() {
             await result_1;
     }
 }
+async function findUnityPath(container) {
+    const { exitCode, stdout } = await (0,_actions_exec__WEBPACK_IMPORTED_MODULE_3__/* .getExecOutput */ .H)("docker", ["container", "exec", container, "printenv", "UNITY_PATH"], { ignoreReturnCode: true });
+    if (exitCode !== 0)
+        throw new Error("install: modules requires UNITY_PATH set in baseImage");
+    return stdout.trim();
+}
 async function loadUnityVersion(projectPath) {
     const projectVersionFile = node_path__WEBPACK_IMPORTED_MODULE_1__["default"].join(projectPath, "ProjectSettings", "ProjectVersion.txt");
     let projectVersionTxt;
@@ -29081,6 +29142,91 @@ function parallelRun(name, command, args, options) {
         });
         child.on("error", reject);
     });
+}
+
+
+/***/ },
+
+/***/ 5062
+(__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   I: () => (/* binding */ isSupportedByDefaultImage),
+/* harmony export */   Q: () => (/* binding */ findUnityArchives)
+/* harmony export */ });
+const releasesApi = "https://services.api.unity.com/unity/editor/release/v1/releases";
+const maxAttempts = 4;
+// Script compilation of 2022.1 or older hangs on glibc 2.38 or later
+// https://sourceware.org/bugzilla/show_bug.cgi?id=31841
+function isSupportedByDefaultImage(unityVersion) {
+    const [major, minor] = unityVersion.split(".").map(Number);
+    return major > 2022 || (major === 2022 && minor >= 2);
+}
+async function findUnityArchives(unityVersion, modules, retryDelayMs = 5000) {
+    const url = `${releasesApi}?${new URLSearchParams({
+        version: unityVersion,
+        platform: "LINUX",
+        architecture: "X86_64",
+        limit: "25",
+    })}`;
+    const release = await retry(retryDelayMs, async () => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+        if (!response.ok)
+            throw new Error(`Unity Release API returned ${response.status}`);
+        const { results } = (await response.json());
+        // version parameter is a full text search
+        const release = results.find((x) => x.version === unityVersion);
+        // The API also returns an empty list on internal errors, so this is retried
+        if (!release)
+            throw new Error(`Unity Release API did not return ${unityVersion}`);
+        return release;
+    });
+    const editor = release.downloads.find((x) => x.platform === "LINUX" && x.architecture === "X86_64");
+    if (!editor)
+        throw new Error(`Unity ${unityVersion} has no Linux Editor`);
+    return [
+        toArchive("Unity Editor", editor, ""),
+        ...modules.map((id) => {
+            const module = editor.modules.find((x) => x.id === id);
+            if (!module)
+                throw new Error(`Unity ${unityVersion} has no module '${id}'. Available modules: ${editor.modules.map((x) => x.id).join(", ")}`);
+            return toArchive(`Module '${id}'`, module, module.destination ?? "");
+        }),
+    ];
+}
+function toArchive(name, { url, integrity, type }, destination) {
+    if (!integrity)
+        throw new Error(`${name} has no integrity`);
+    switch (type) {
+        case "TAR_XZ":
+            // Paths in the archive are relative to the installation regardless of destination
+            return { url, integrity, type, destination: "" };
+        case "PKG": {
+            const prefix = "{UNITY_PATH}/";
+            if (!destination.startsWith(prefix))
+                throw new Error(`${name} has unexpected destination '${destination}'`);
+            return {
+                url,
+                integrity,
+                type,
+                destination: destination.slice(prefix.length),
+            };
+        }
+        default:
+            throw new Error(`${name} is ${type}, which is not supported`);
+    }
+}
+async function retry(delayMs, body) {
+    for (let attempt = 1;; attempt++) {
+        try {
+            return await body();
+        }
+        catch (error) {
+            if (attempt >= maxAttempts)
+                throw error;
+            await new Promise((resolve) => setTimeout(resolve, delayMs * 2 ** (attempt - 1)));
+        }
+    }
 }
 
 
@@ -30949,10 +31095,9 @@ function getIDToken(aud) {
 
 // EXPORTS
 __nccwpck_require__.d(__webpack_exports__, {
-  m: () => (/* binding */ exec)
+  m: () => (/* binding */ exec),
+  H: () => (/* binding */ getExecOutput)
 });
-
-// UNUSED EXPORTS: getExecOutput
 
 ;// external "string_decoder"
 
@@ -32015,7 +32160,6 @@ class ExecState extends __WEBPACK_EXTERNAL_MODULE_events_EventEmitter__ {
 }
 //# sourceMappingURL=toolrunner.js.map
 ;// ./node_modules/@actions/exec/lib/exec.js
-/* unused harmony import specifier */ var StringDecoder;
 var exec_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
@@ -32066,8 +32210,8 @@ function getExecOutput(commandLine, args, options) {
         let stdout = '';
         let stderr = '';
         //Using string decoder covers the case where a mult-byte character is split
-        const stdoutDecoder = new StringDecoder('utf8');
-        const stderrDecoder = new StringDecoder('utf8');
+        const stdoutDecoder = new __WEBPACK_EXTERNAL_MODULE_string_decoder_StringDecoder__('utf8');
+        const stderrDecoder = new __WEBPACK_EXTERNAL_MODULE_string_decoder_StringDecoder__('utf8');
         const originalStdoutListener = (_a = options === null || options === void 0 ? void 0 : options.listeners) === null || _a === void 0 ? void 0 : _a.stdout;
         const originalStdErrListener = (_b = options === null || options === void 0 ? void 0 : options.listeners) === null || _b === void 0 ? void 0 : _b.stderr;
         const stdErrListener = (data) => {

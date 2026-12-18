@@ -69,7 +69,7 @@ run_platform_test() {
   echo ""
 
   # shellcheck disable=SC2086 # CUSTOM_UNITY_PARAMETERS is env supplied
-  unity-editor \
+  xvfb-run -ae /dev/stdout "${UNITY_EDITOR_PATH:-$UNITY_PATH/Editor/Unity}" \
     -batchmode \
     -logFile - \
     -projectPath "$PROJECT_PATH" \
@@ -110,6 +110,24 @@ run_platform_test() {
 }
 
 prepare_test_env
+
+# Hooks in the image. They are sourced so that they can export environment variables for Unity.
+for hook in /etc/unity-test-runner/before-unity.d/*.sh; do
+  [ -e "$hook" ] || continue
+  echo "Running hook $hook"
+  # Syntax errors are reported only as failure of the source command, which is ignored below
+  bash -n "$hook" || exit 1
+  # Without this trap, 'exit 0' in hooks would finish successfully without running tests
+  trap 'echo "Hook $hook failed or exited" >&2; exit 1' EXIT
+  # The ERR trap is used instead of 'set -e' to ignore failure of the source command itself,
+  # which happens if the hook ends with a false condition like '[ ... ] && export ...'
+  set -E
+  trap '[ "${BASH_SOURCE[0]}" = "$0" ] || ((BASH_SUBSHELL)) || { echo "${BASH_SOURCE[0]}:$LINENO: failed: $BASH_COMMAND" >&2; exit 1; }' ERR
+  # shellcheck disable=SC1090
+  . "$hook"
+  trap - ERR EXIT
+  set +E
+done
 
 for platform in ${TEST_MODE//;/ }; do
   # no standalone support
