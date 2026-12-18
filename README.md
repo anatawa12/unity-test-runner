@@ -65,7 +65,7 @@ Submodules, like Android SDK, NDK and OpenJDK of `android`, are not supported ye
 By default, Unity is installed into `baseImage` on every run. To add packages, extend the default image:
 
 ```dockerfile
-FROM ghcr.io/anatawa12/unity-test-runner/editor-base:1
+FROM ghcr.io/anatawa12/unity-test-runner/editor-base:1-ubuntu24.04
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg
 ```
 
@@ -97,7 +97,7 @@ In them, you can modify the environment variables for Unity, and Unity itself. T
 `UNITY_PATH` and `UNITY_VERSION` are available in them, but with `install: none`, `UNITY_VERSION` is not set and `UNITY_PATH` is what the image sets.
 
 ```dockerfile
-FROM ghcr.io/anatawa12/unity-test-runner/editor-base:1
+FROM ghcr.io/anatawa12/unity-test-runner/editor-base:1-ubuntu24.04
 COPY <<'EOS' /etc/unity-test-runner/before-unity.d/50-example.sh
 case "$UNITY_VERSION" in
   2022.3.*) export EXAMPLE=1 ;;
@@ -142,6 +142,9 @@ See its README for detailed information on setup
 ## Extra note on semantic versioning
 
 This action is generally intended to use on GitHub-hosted Runner and with default image.
-Therefore, changes to the OS of the default image, environment requirements changes and `baseImage` requirement changes might be done in patch versions.
+Therefore, environment requirements changes and `baseImage` requirement changes might be done in patch versions.
 When you use `baseImage` or this on self-hosted runner, please pin patch version, or keep your runner updated to
 reasonably newer version of runner and provide reasonably popular tools on environnt.
+
+The OS of the default image might also be updated in patch versions.
+The tags of `editor-base` include the OS, like `1-ubuntu24.04`, so `baseImage` based on it keeps the OS until you change the tag.

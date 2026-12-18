@@ -47,11 +47,19 @@ jobs:
         run: |-
           docker build - -t built-temp < containers/${IMAGE_TYPE}.Dockerfile
 
+      # editor-base is used as a base of other images, so its tags include the OS to keep them on the same OS
+      - name: Determine tag suffix
+        id: suffix
+        run: |-
+          if [ "$IMAGE_TYPE" = editor-base ]; then
+            echo "suffix=-$(docker run --rm --entrypoint sh built-temp -c '. /etc/os-release && echo "$ID$VERSION_ID"')" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check if new build changed something matters
         id: image-changed
         if: ${{ !inputs.force-push && github.ref == 'refs/heads/master' }}
         env:
-          IMAGE_TAG: ${{ env.IMAGE_NAME }}:1
+          IMAGE_TAG: ${{ env.IMAGE_NAME }}:1${{ steps.suffix.outputs.suffix }}
         run: |-
           mkdir work && cd work
           docker pull "${IMAGE_TAG}"
@@ -74,14 +82,16 @@ jobs:
 
       - name: Tag and push
         if: ${{ !steps.image-changed.outputs.same }}
+        env:
+          SUFFIX: ${{ steps.suffix.outputs.suffix }}
         run: |-
           created=$(docker image inspect -f '{{.Created}}' built-temp)
           version=$(date -u -d "$created" +%Y%m%d.%H%M%S)
           if [ "$GITHUB_REF" = refs/heads/master ]; then
             # the dated tag is kept for rollback, so push it before moving 1
-            tags=("1.$version" 1)
+            tags=("1.$version$SUFFIX" "1$SUFFIX")
           else
-            tags=("1-test.$version")
+            tags=("1-test.$version$SUFFIX")
           fi
           for tag in "${tags[@]}"; do
             docker tag "built-temp" "${IMAGE_NAME}:${tag}"
