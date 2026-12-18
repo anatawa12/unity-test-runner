@@ -12,10 +12,18 @@ inputs:
     default: ''
     description:
       'The contents of the UnityEntitlementLicense.xml'
-  customImage:
+  baseImage:
     required: false
     default: ''
-    description: 'Specific docker image that should be used for testing the project.'
+    description: 'Docker image to install Unity into and run tests on. See README for requirements.'
+  install:
+    required: false
+    default: 'full'
+    description: 'What to install. "full" installs Unity and modules. "modules" installs only modules into Unity in baseImage. "none" uses Unity in baseImage as is.'
+  modules:
+    required: false
+    default: ''
+    description: 'Semicolon-separated ids of Unity modules to install, like "windows-mono;linux-il2cpp". Submodules, like Android SDK, NDK and OpenJDK of android, are not supported yet.'
   projectPath:
     required: false
     description: 'Path to the Unity project or package to be tested.'

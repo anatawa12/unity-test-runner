@@ -36,6 +36,30 @@ jobs:
           - 6000.0.59f2
           - 6000.5.11f1
           - 6000.6.9f1
+          - 6000.7.0f1
+        target:
+          - StandaloneLinux64
+        install:
+          - full
+        include:
+          - on: ubuntu-latest
+            unity: 2022.3.22f1
+            target: StandaloneWindows64
+            install: full
+            modules: windows-mono
+            customParameters: -buildTarget Win64
+          - on: ubuntu-latest
+            unity: 2022.3.22f1
+            target: StandaloneLinux64
+            install: none
+            baseImage: unityci/editor:ubuntu-2022.3.22f1-base-4
+          - on: ubuntu-latest
+            unity: 2022.3.22f1
+            target: iOS
+            install: modules
+            baseImage: unityci/editor:ubuntu-2022.3.22f1-base-4
+            modules: ios
+            customParameters: -buildTarget iOS
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/download-artifact@v8
@@ -52,20 +76,51 @@ jobs:
           cat <<EOF > Packages/manifest.json
           {
             "dependencies": {
+              "com.unity.modules.assetbundle": "1.0.0",
               "com.unity.test-framework": "1.4.5",
               "com.unity.testtools.codecoverage": "1.3.0"
             }
           }
           EOF
           mkdir -p Assets/Editor
-          echo "public class DummyTest { [NUnit.Framework.Test] public void DummyTestMethod() { } }" > Assets/Editor/Test.cs
+          cat <<EOF > Assets/Editor/Test.cs
+          using NUnit.Framework;
+          using UnityEditor;
+          using UnityEngine;
+
+          public class BuildAssetBundleTest
+          {
+              [Test]
+              public void BuildForActiveTarget()
+              {
+                  Assert.That(EditorUserBuildSettings.activeBuildTarget, Is.EqualTo(BuildTarget.${{ matrix.target }}));
+
+                  var gameObject = new GameObject();
+                  PrefabUtility.SaveAsPrefabAsset(gameObject, "Assets/Empty.prefab");
+                  Object.DestroyImmediate(gameObject);
+
+                  var build = new AssetBundleBuild
+                  {
+                      assetNames = new[] { "Assets/Empty.prefab" },
+                      assetBundleName = "asset.unity3d",
+                  };
+                  var manifest = BuildPipeline.BuildAssetBundles("Assets/", new[] { build },
+                      BuildAssetBundleOptions.None, EditorUserBuildSettings.activeBuildTarget);
+                  Assert.That(manifest, Is.Not.Null);
+              }
+          }
+          EOF
 
       - uses: ./action
         with:
           licenseXml: ${{ secrets.UNITY_LICENSE_XML }}
+          baseImage: ${{ matrix.baseImage || 'ghcr.io/anatawa12/unity-test-runner/editor-base:1-test.20261217.124453' }}
+          install: ${{ matrix.install }}
+          modules: ${{ matrix.modules }}
+          customParameters: ${{ matrix.customParameters }}
       - uses: actions/upload-artifact@v7
         with:
-          name: artifact-${{ matrix.unity }}
+          name: artifact-${{ matrix.unity }}-${{ matrix.target }}-${{ matrix.install }}
           path: artifacts
 
   conclude:
