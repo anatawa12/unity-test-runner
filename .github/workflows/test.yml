@@ -41,7 +41,21 @@ jobs:
           - StandaloneLinux64
         install:
           - full
+        # published: editor-base published to ghcr.io, to check compatibility with it
+        # build: editor-base built from this commit
+        baseImage:
+          - published
         include:
+          - on: ubuntu-latest
+            unity: 2022.3.22f1
+            target: StandaloneLinux64
+            install: full
+            baseImage: build
+          - on: ubuntu-latest
+            unity: 6000.7.0f1
+            target: StandaloneLinux64
+            install: full
+            baseImage: build
           - on: ubuntu-latest
             unity: 2022.3.22f1
             target: StandaloneWindows64
@@ -66,6 +80,19 @@ jobs:
         with:
           name: action.tar.gz
       - run: mkdir -p action && tar xzf action.tar.gz -C action && rm action.tar.gz
+
+      - uses: actions/checkout@v7
+        if: ${{ matrix.baseImage == 'build' }}
+        with:
+          path: repo
+          sparse-checkout: containers
+      # The action pulls baseImage, so the image is pushed to a registry in this job
+      - name: Build editor-base
+        if: ${{ matrix.baseImage == 'build' }}
+        run: |-
+          docker run -d -p 5000:5000 registry:2
+          docker build - -t localhost:5000/editor-base < repo/containers/editor-base.Dockerfile
+          docker push localhost:5000/editor-base
 
       - name: Prepare project
         env:
@@ -114,13 +141,13 @@ jobs:
       - uses: ./action
         with:
           licenseXml: ${{ secrets.UNITY_LICENSE_XML }}
-          baseImage: ${{ matrix.baseImage }}
+          baseImage: ${{ matrix.baseImage == 'build' && 'localhost:5000/editor-base' || matrix.baseImage != 'published' && matrix.baseImage || '' }}
           install: ${{ matrix.install }}
           modules: ${{ matrix.modules }}
           customParameters: ${{ matrix.customParameters }}
       - uses: actions/upload-artifact@v7
         with:
-          name: artifact-${{ matrix.unity }}-${{ matrix.target }}-${{ matrix.install }}
+          name: artifact-${{ matrix.unity }}-${{ matrix.target }}-${{ matrix.install }}${{ (matrix.baseImage == 'published' || matrix.baseImage == 'build') && format('-{0}', matrix.baseImage) || '' }}
           path: artifacts
 
   conclude:
